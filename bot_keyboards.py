@@ -121,6 +121,8 @@ def admin_reports_menu() -> str:
     kb.row()
     kb.add(Text("📈 Общая статистика", {"cmd": "adm_stats"}))
     kb.row()
+    kb.add(Text("💾 Выгрузить базу (.db)", {"cmd": "adm_dump_db"}))
+    kb.row()
     kb.add(Text("◀️ Назад", {"cmd": "admin"}))
     return kb.get_json()
 

@@ -619,21 +619,35 @@ async def h_adm_res_pick(message: Message, payload):
         labels = [s["option_text"] for s in summary]
         values = [s["vote_count"] for s in summary]
         caption = f'📊 {ev["event_name"]}\nВсего голосов: {total}'
-        sent = False
         if values:
             try:
                 png = bot_charts.poll_bar_chart(ev["event_name"], labels, values)
-                sent = await send_image(message, png, caption, kb.admin_reports_menu())
+                await send_image(message, png, caption, None)
             except Exception:
-                sent = False
-        if not sent:
-            txt = caption + "\n\n" + "\n".join(f'• {l}: {v}' for l, v in zip(labels, values))
-            await message.answer(txt[:4096], keyboard=kb.admin_reports_menu())
+                pass
+        # Для админа — НЕ анонимно: кто за какой вариант проголосовал
+        detail = await db.get_vote_responses_detail(eid)
+        by_opt = {s["option_text"]: [] for s in summary}
+        for d in detail:
+            by_opt.setdefault(d["option_text"] or "—", []).append(
+                f'{d["user_name"]} ({d["group_number"]} отр.)')
+        lines = [f'🗳 {ev["event_name"]}', f'Всего голосов: {total}', "", "Кто как проголосовал:", ""]
+        for opt, voters in by_opt.items():
+            lines.append(f'▸ {opt} — {len(voters)}')
+            lines += [f'   • {v}' for v in voters]
+            lines.append("")
+        blocks = ["\n".join(c) for c in _split_lines(lines)]
+        await send_blocks(message, blocks, kb.admin_reports_menu())
         return
 
     if et == "open_vote":
         resp = await db.get_open_vote_responses(eid)
         lines = open_vote_report(ev["event_name"], [r["custom_text"] for r in resp])
+        if resp:
+            # Для админа — НЕ анонимно: кто что написал
+            lines += ["", "Все ответы (кто написал):", ""]
+            for r in resp:
+                lines.append(f'• {r["user_name"]} ({r["group_number"]} отр.): {r["custom_text"]}')
         blocks = ["\n".join(c) for c in _split_lines(lines)]
         await send_blocks(message, blocks, kb.admin_reports_menu())
         return
@@ -675,6 +689,31 @@ async def h_adm_stats(message: Message, payload=None):
     for ev in parts:
         lines.append(f'{ICON.get(ev["event_type"], "📌")} {ev["event_name"]} — {ev["participants"]}')
     await message.answer("\n".join(lines)[:4000], keyboard=kb.admin_reports_menu())
+
+
+@bot.on.message(CmdRule("adm_dump_db"))
+async def h_adm_dump_db(message: Message, payload=None):
+    if not is_admin(message.from_id):
+        return
+    await clear_state(message.peer_id)
+    import os
+    path = db.db_path
+    if not os.path.exists(path):
+        await message.answer("Файл базы не найден.", keyboard=kb.admin_reports_menu())
+        return
+    try:
+        with open(path, "rb") as f:
+            data = f.read()
+        from vkbottle import DocMessagesUploader
+        doc = await DocMessagesUploader(bot.api).upload(
+            file_source=data, peer_id=message.peer_id, title="events.db")
+        await message.answer(f"💾 База данных ({len(data) // 1024 or 1} КБ) во вложении.",
+                             attachment=doc, keyboard=kb.admin_reports_menu())
+    except Exception as e:  # noqa: BLE001
+        await message.answer(
+            f"Не удалось отправить базу: {e}\n"
+            "Возможно, у токена нет права «Документы» — добавьте его и пересоздайте токен.",
+            keyboard=kb.admin_reports_menu())
 
 
 # ── Админ: участники (смена отряда / имени) ──────────────────────────────────
