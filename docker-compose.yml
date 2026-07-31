@@ -1,0 +1,12 @@
+services:
+  bot:
+    build: .
+    # Секреты (VK_TOKEN, ADMIN_VK_IDS, DIGEST_INTERVAL) берутся из .env на хосте
+    env_file: .env
+    environment:
+      # База — в папке ./data рядом с проектом, переживает пересборку/перезапуск
+      DB_PATH: /data/events.db
+    volumes:
+      - ./data:/data
+    # Ровно один экземпляр + авто-перезапуск (лечит «двоятся сообщения»)
+    restart: unless-stopped

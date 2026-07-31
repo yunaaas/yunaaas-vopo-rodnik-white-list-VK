@@ -1,0 +1,19 @@
+# Секреты и данные — НЕ кладём в образ (env приходит через docker-compose)
+.env
+*.db
+events.db
+
+# Окружения и мусор
+.venv/
+venv/
+__pycache__/
+*.pyc
+.git/
+.gitignore
+.idea/
+.vscode/
+
+# Не нужно боту в образе
+diag_vk.py
+scratchpad/
+templates/*.xlsx

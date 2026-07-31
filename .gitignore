@@ -6,6 +6,7 @@
 *.db-journal
 *.sqlite
 *.sqlite3
+data/          # bind-mount базы для Docker
 
 # ── Кэши и служебное ─────────────────────────────────────
 __pycache__/
