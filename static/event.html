@@ -1,0 +1,405 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ВОПО «Родник» — Смена «Искатель»</title>
+  <link rel="stylesheet" href="/style.css" />
+</head>
+<body>
+
+<header>
+  <a class="logo" href="/">
+    <img src="/logo.png" alt="Родник" style="height:44px;width:44px;object-fit:contain;filter:brightness(0) invert(1)" onerror="this.style.display='none'" />
+    <div class="logo-text">ВОПО «Родник»<small>Смена «Искатель»</small></div>
+  </a>
+  <nav>
+    <a href="/">Главная</a>
+    <a href="/rodnik.html">Для Родника</a>
+    <a href="/admin.html">Администратор</a>
+  </nav>
+</header>
+
+<div id="user-strip" style="display:none">
+  <span>Вы вошли как <strong id="strip-name"></strong> · <span id="strip-group"></span> отряд</span>
+  <button onclick="logout()">Сменить</button>
+</div>
+
+<div class="container">
+  <a class="back-link" href="/">← Назад к списку</a>
+  <div id="loading">
+    <div class="skeleton-card">
+      <div class="skel skel-badge"></div>
+      <div class="skel skel-title" style="margin-top:.6rem"></div>
+      <div class="skel skel-desc"></div>
+      <div class="skel skel-desc2"></div>
+    </div>
+    <div class="skeleton-card" style="opacity:.6">
+      <div class="skel" style="height:52px;border-radius:8px;margin-bottom:.5rem"></div>
+      <div class="skel" style="height:52px;border-radius:8px;margin-bottom:.5rem"></div>
+      <div class="skel" style="height:52px;border-radius:8px"></div>
+    </div>
+  </div>
+  <div id="content" style="display:none"></div>
+</div>
+
+<footer>
+  <hr class="footer-divider" />
+  <div class="footer-inner">
+    <div>
+      <div class="footer-logo">ВОПО «Родник»</div>
+      <div class="footer-sub">Педагогический отряд · Смена «Искатель»</div>
+    </div>
+    <nav class="footer-links">
+      <a href="/">Главная</a>
+      <a href="/rodnik.html">Для Родника</a>
+      <a href="/admin.html">Администратор</a>
+      <a href="https://родник1978.рф/" target="_blank" rel="noopener">родник1978.рф ↗</a>
+    </nav>
+    <div class="footer-copy">© 2026 ВОПО «Родник»</div>
+  </div>
+</footer>
+
+<!-- Модалка: нет имени -->
+<div class="modal-overlay" id="login-modal">
+  <div class="modal">
+    <div class="modal-title">Сначала представьтесь 👋</div>
+    <p style="font-size:.88rem;color:var(--text-muted);margin-bottom:1rem">Скажите как вас зовут, чтобы мы могли записать ваш ответ</p>
+    <div class="alert alert-error" id="modal-error"></div>
+    <div class="form-group">
+      <label>Имя и фамилия</label>
+      <input id="modal-name" type="text" placeholder="Иванова Маша" />
+    </div>
+    <div class="form-group">
+      <label>Номер отряда</label>
+      <input id="modal-group" type="text" placeholder="3" />
+    </div>
+    <button class="btn btn-primary btn-block" onclick="saveFromModal()">
+      <span class="btn-text">Продолжить 🚀</span>
+      <span class="btn-spinner"></span>
+    </button>
+  </div>
+</div>
+
+<script>
+const eventId = new URLSearchParams(location.search).get('id');
+
+const RU_NAME_RE = /^[а-яёА-ЯЁ][а-яёА-ЯЁ\s\-]{1,}$/;
+const DIGIT_RE   = /^\d+$/;
+
+function getProfile() { return { name: localStorage.getItem('vr_name')||'', group: localStorage.getItem('vr_group')||'' }; }
+function logout() { localStorage.removeItem('vr_name'); localStorage.removeItem('vr_group'); location.reload(); }
+function esc(s) { return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
+function showAlert(el, msg, type) {
+  el.className = 'alert alert-' + (type||'error') + ' show'; el.textContent = msg;
+}
+
+/* ── Ripple ── */
+document.addEventListener('click', function(e) {
+  var btn = e.target.closest('.btn');
+  if (!btn) return;
+  var rect = btn.getBoundingClientRect(), size = Math.max(rect.width, rect.height);
+  var r = document.createElement('span'); r.className = 'ripple';
+  r.style.cssText = 'width:'+size+'px;height:'+size+'px;left:'+((e.clientX-rect.left)-size/2)+'px;top:'+((e.clientY-rect.top)-size/2)+'px';
+  btn.appendChild(r); setTimeout(function(){ r.remove(); }, 600);
+});
+
+function setBtnLoading(btn, loading) {
+  if (loading) { btn.classList.add('btn-loading'); btn.disabled = true; }
+  else         { btn.classList.remove('btn-loading'); btn.disabled = false; }
+}
+
+function saveFromModal() {
+  var name  = document.getElementById('modal-name').value.trim();
+  var group = document.getElementById('modal-group').value.trim();
+  var err   = document.getElementById('modal-error');
+  if (!name)                  { showAlert(err, 'Введите имя'); return; }
+  if (!RU_NAME_RE.test(name)) { showAlert(err, 'Имя — только русские буквы'); return; }
+  if (!group)                 { showAlert(err, 'Введите номер отряда'); return; }
+  if (!DIGIT_RE.test(group))  { showAlert(err, 'Отряд — только цифры'); return; }
+  localStorage.setItem('vr_name', name);
+  localStorage.setItem('vr_group', group);
+  document.getElementById('login-modal').classList.remove('open');
+  init();
+}
+
+/* ── ВЖУХ! ── */
+var VJUH_CONFIG = {
+  vote:      { sub: 'Голос принят, всё серьёзно 👍' },
+  open_vote: { sub: 'Ответ записан, спасибо! 💬' },
+  workshop:  { sub: 'Записали тебя, отряд знает! 🏕️' },
+};
+
+function showVjuh(type, callback) {
+  var cfg = VJUH_CONFIG[type] || VJUH_CONFIG.vote;
+  var overlay = document.createElement('div');
+  overlay.className = 'vjuh-overlay';
+  overlay.innerHTML =
+    '<img class="vjuh-cat" src="/vjuh.png" alt="вжжух" ' +
+      'onerror="this.outerHTML=\'<div class=\\\"vjuh-emoji\\\">🪄</div>\'" />' +
+    '<div class="vjuh-word">ВЖЖУХ!</div>' +
+    '<div class="vjuh-sub">' + cfg.sub + '</div>';
+  document.body.appendChild(overlay);
+  setTimeout(function() {
+    overlay.remove();
+    if (callback) callback();
+  }, 2400);
+}
+
+/* ── Vote ── */
+function renderVote(ev) {
+  var opts = ev.options.map(function(o) {
+    return '<label class="option-item">' +
+      '<input type="radio" name="vote" value="' + o.option_id + '" />' +
+      '<span>' + esc(o.option_text) + '</span>' +
+      '<span class="opt-check"></span>' +
+    '</label>';
+  }).join('');
+  return '<div class="card">' +
+    '<div style="margin-bottom:.6rem"><span class="badge badge-vote">🗳️ Голосование</span></div>' +
+    '<div class="page-title">' + esc(ev.event_name) + '</div>' +
+    '<p class="page-sub">' + esc(ev.event_description) + '</p>' +
+    '<hr/>' +
+    '<div class="section-title">Выберите вариант</div>' +
+    '<div class="option-list">' + opts + '</div>' +
+    '<div class="alert" id="ev-alert"></div>' +
+    '<button class="btn btn-primary btn-block" id="ev-btn" disabled>' +
+      '<span class="btn-text">Проголосовать</span><span class="btn-spinner"></span>' +
+    '</button></div>';
+}
+
+document.addEventListener('change', function(e) {
+  if (e.target.name === 'vote') {
+    document.querySelectorAll('.option-item').forEach(function(el){ el.classList.remove('selected'); });
+    e.target.closest('.option-item').classList.add('selected');
+    document.getElementById('ev-btn').disabled = false;
+  }
+});
+
+async function submitVote() {
+  var radio = document.querySelector('input[name="vote"]:checked');
+  if (!radio) return;
+  var profile = getProfile(), btn = document.getElementById('ev-btn');
+  setBtnLoading(btn, true);
+  try {
+    var res = await fetch('/api/events/' + eventId + '/vote', {
+      method:'POST', headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({ user_name:profile.name, group_number:profile.group, option_id:Number(radio.value) })
+    });
+    if (res.ok) { showVjuh('vote', function(){ showDone('Голос принят!', 'vote'); }); }
+    else {
+      var d = await res.json();
+      showAlert(document.getElementById('ev-alert'), d.detail||'Ошибка');
+      setBtnLoading(btn, false);
+    }
+  } catch(e) { showAlert(document.getElementById('ev-alert'), 'Ошибка соединения'); setBtnLoading(btn, false); }
+}
+
+/* ── Open vote ── */
+function renderOpenVote(ev) {
+  return '<div class="card">' +
+    '<div style="margin-bottom:.6rem"><span class="badge badge-open">✍️ Свободный ответ</span></div>' +
+    '<div class="page-title">' + esc(ev.event_name) + '</div>' +
+    '<p class="page-sub">' + esc(ev.event_description) + '</p>' +
+    '<hr/>' +
+    '<div class="section-title">Ваш ответ</div>' +
+    '<div class="alert" id="ev-alert"></div>' +
+    '<div class="form-group"><textarea id="open-text" placeholder="Напишите здесь свой ответ…" style="min-height:110px"></textarea></div>' +
+    '<button class="btn btn-primary btn-block" id="ev-btn">' +
+      '<span class="btn-text">Отправить ответ</span><span class="btn-spinner"></span>' +
+    '</button></div>';
+}
+
+async function submitOpen() {
+  var text = document.getElementById('open-text').value.trim();
+  var alertEl = document.getElementById('ev-alert');
+  if (!text) { showAlert(alertEl, 'Напишите ответ — нам важно ваше мнение!'); return; }
+  var profile = getProfile(), btn = document.getElementById('ev-btn');
+  setBtnLoading(btn, true);
+  try {
+    var res = await fetch('/api/events/' + eventId + '/open-vote', {
+      method:'POST', headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({ user_name:profile.name, group_number:profile.group, custom_text:text })
+    });
+    if (res.ok) { showVjuh('open_vote', function(){ showDone('Ответ записан!', 'open_vote'); }); }
+    else {
+      var d = await res.json();
+      showAlert(alertEl, d.detail||'Ошибка');
+      setBtnLoading(btn, false);
+    }
+  } catch(e) { showAlert(alertEl, 'Ошибка соединения'); setBtnLoading(btn, false); }
+}
+
+/* ── Workshop ── */
+var selectedWsId = null;
+
+function renderWorkshop(ev) {
+  var rows = ev.workshops.map(function(ws) {
+    var avail = ws.available_slots;
+    var sc = avail===0?'none':avail<=3?'low':'ok';
+    var sl = avail===0?'Мест нет':'Свободно: '+avail+' из '+ws.max_participants;
+    return '<div class="ws-card'+(avail===0?' full':'')+'" data-id="'+ws.workshop_id+'" data-avail="'+avail+'">' +
+      '<span class="ws-selected-badge">Выбрано ✓</span>' +
+      '<h4>' + esc(ws.workshop_name) + '</h4>' +
+      (ws.workshop_description?'<p class="ws-meta">'+esc(ws.workshop_description)+'</p>':'') +
+      '<p class="ws-meta">👤 Ведущий: ' + esc(ws.instructor) + '</p>' +
+      '<div class="slots '+sc+'"><span class="slot-dot"></span>' + sl + '</div>' +
+    '</div>';
+  }).join('');
+  return '<div class="card">' +
+    '<div style="margin-bottom:.6rem"><span class="badge badge-workshop">🎨 Мастер-класс</span></div>' +
+    '<div class="page-title">' + esc(ev.event_name) + '</div>' +
+    '<p class="page-sub">' + esc(ev.event_description) + '</p>' +
+    '<hr/>' +
+    '<div class="section-title">Выбери мастер-класс</div>' +
+    rows +
+    '<div class="alert" id="ev-alert"></div>' +
+    '<button class="btn btn-primary btn-block" id="ev-btn" disabled>' +
+      '<span class="btn-text">Записаться!</span><span class="btn-spinner"></span>' +
+    '</button></div>';
+}
+
+document.addEventListener('click', function(e) {
+  var card = e.target.closest('.ws-card');
+  if (!card) return;
+  var avail = Number(card.dataset.avail);
+  if (avail===0) return;
+  document.querySelectorAll('.ws-card').forEach(function(c){ c.classList.remove('selected'); });
+  card.classList.add('selected');
+  selectedWsId = Number(card.dataset.id);
+  document.getElementById('ev-btn').disabled = false;
+});
+
+async function submitWs() {
+  if (!selectedWsId) return;
+  var profile = getProfile(), btn = document.getElementById('ev-btn');
+  setBtnLoading(btn, true);
+  try {
+    var res = await fetch('/api/events/' + eventId + '/register', {
+      method:'POST', headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({ user_name:profile.name, group_number:profile.group, workshop_id:selectedWsId })
+    });
+    if (res.ok) { showVjuh('workshop', function(){ showDone('Ты записан(а)!', 'workshop'); }); }
+    else {
+      var d = await res.json();
+      showAlert(document.getElementById('ev-alert'), d.detail||'Ошибка');
+      setBtnLoading(btn, false);
+    }
+  } catch(e) { showAlert(document.getElementById('ev-alert'), 'Ошибка соединения'); setBtnLoading(btn, false); }
+}
+
+/* ── Submit dispatcher ── */
+document.addEventListener('click', function(e) {
+  var btn = e.target.closest('#ev-btn');
+  if (!btn) return;
+  var content = document.getElementById('content');
+  if (content.querySelector('.badge-vote'))     submitVote();
+  if (content.querySelector('.badge-open'))     submitOpen();
+  if (content.querySelector('.badge-workshop')) submitWs();
+});
+
+/* ── Already participated ── */
+function renderDone(ev) {
+  var NAMES = { vote:'🗳️ Голосование', open_vote:'✍️ Свободный ответ', workshop:'🎨 Мастер-класс' };
+  var CLS   = { vote:'badge-vote', open_vote:'badge-open', workshop:'badge-workshop' };
+  return '<div class="card">' +
+    '<div style="margin-bottom:.6rem">' +
+      '<span class="badge '+(CLS[ev.event_type]||'')+'">'+(NAMES[ev.event_type]||ev.event_type)+'</span>' +
+      '<span class="badge badge-done" style="margin-left:.3rem">✓ Участвовали</span>' +
+    '</div>' +
+    '<div class="page-title">' + esc(ev.event_name) + '</div>' +
+    '<p class="page-sub">' + esc(ev.event_description) + '</p>' +
+    '<hr/>' +
+    '<div class="done-screen">' +
+      '<div class="check-wrap"><svg class="check-svg" viewBox="0 0 52 52">' +
+        '<circle class="check-circle" cx="26" cy="26" r="23"/>' +
+        '<path class="check-path" d="M14 26 l8 8 l16-16"/>' +
+      '</svg></div>' +
+      '<div class="page-title" style="margin-bottom:.4rem">Вы уже участвовали!</div>' +
+      '<p class="page-sub" style="margin-bottom:1.5rem">Ваш ответ уже сохранён — участвовать дважды нельзя 😊</p>' +
+      '<a class="btn btn-outline" href="/"><span class="btn-text">← Вернуться к списку</span></a>' +
+    '</div></div>';
+}
+
+/* ── Done screen (after вжух) ── */
+function showDone(msg, type) {
+  var profile  = getProfile();
+  var firstName = profile.name ? profile.name.split(' ')[0] : '';
+  var subtexts = {
+    vote:      firstName + ', твой голос учтён. Родник всё видит 👀',
+    open_vote: firstName + ', твой ответ сохранён. Спасибо за мнение! 💙',
+    workshop:  firstName + ', ждём тебя на мастер-классе! Не забудь прийти 🎉',
+  };
+  document.getElementById('content').innerHTML =
+    '<div class="card"><div class="done-screen" id="done-screen">' +
+      '<div class="check-wrap"><svg class="check-svg" viewBox="0 0 52 52">' +
+        '<circle class="check-circle" cx="26" cy="26" r="23"/>' +
+        '<path class="check-path" d="M14 26 l8 8 l16-16"/>' +
+      '</svg></div>' +
+      '<div class="page-title" style="margin-bottom:.35rem">' + esc(msg) + '</div>' +
+      '<p class="page-sub" style="margin-bottom:1.5rem">' + esc(subtexts[type]||'Ваш ответ сохранён.') + '</p>' +
+      '<a class="btn btn-primary" href="/"><span class="btn-text">← Назад к смене</span></a>' +
+    '</div></div>';
+
+  /* мини-конфетти */
+  var screen = document.getElementById('done-screen');
+  var colors = ['#1B1B91','#A5B4FC','#059669','#34D399','#FCD34D','#F472B6'];
+  for (var i = 0; i < 24; i++) {
+    (function(i){
+      setTimeout(function(){
+        var p = document.createElement('div'); p.className = 'confetti-piece';
+        p.style.cssText = 'left:'+(20+Math.random()*60)+'%;top:'+(10+Math.random()*30)+'%;' +
+          'background:'+colors[Math.floor(Math.random()*colors.length)]+';' +
+          'animation-duration:'+(0.7+Math.random()*0.5)+'s;animation-delay:'+(Math.random()*0.3)+'s;' +
+          'width:'+(6+Math.random()*6)+'px;height:'+(6+Math.random()*6)+'px;' +
+          'border-radius:'+(Math.random()>.5?'50%':'3px')+';';
+        screen.appendChild(p); setTimeout(function(){ p.remove(); }, 1200);
+      }, i*35);
+    })(i);
+  }
+}
+
+/* ── Init ── */
+async function init() {
+  if (!eventId) { location.href='/'; return; }
+  var profile = getProfile();
+
+  if (!profile.name) {
+    document.getElementById('loading').style.display = 'none';
+    document.getElementById('login-modal').classList.add('open');
+    return;
+  }
+
+  document.getElementById('user-strip').style.display = 'flex';
+  document.getElementById('strip-name').textContent  = profile.name;
+  document.getElementById('strip-group').textContent = profile.group;
+
+  try {
+    var results = await Promise.all([
+      fetch('/api/events/' + eventId),
+      fetch('/api/events/' + eventId + '/status?user_name=' + encodeURIComponent(profile.name)),
+    ]);
+    document.getElementById('loading').style.display = 'none';
+    document.getElementById('content').style.display = 'block';
+
+    if (!results[0].ok) {
+      document.getElementById('content').innerHTML = '<div class="alert alert-error show">Событие не найдено.</div>';
+      return;
+    }
+    var ev     = await results[0].json();
+    var status = await results[1].json();
+
+    if      (status.participated)           document.getElementById('content').innerHTML = renderDone(ev);
+    else if (ev.event_type === 'vote')      document.getElementById('content').innerHTML = renderVote(ev);
+    else if (ev.event_type === 'open_vote') document.getElementById('content').innerHTML = renderOpenVote(ev);
+    else if (ev.event_type === 'workshop')  document.getElementById('content').innerHTML = renderWorkshop(ev);
+  } catch(e) {
+    document.getElementById('loading').style.display = 'none';
+    document.getElementById('content').style.display = 'block';
+    document.getElementById('content').innerHTML = '<div class="alert alert-error show">Ошибка загрузки. Проверьте соединение.</div>';
+  }
+}
+init();
+</script>
+</body>
+</html>

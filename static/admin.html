@@ -1,0 +1,783 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ВОПО Родник — Администратор</title>
+  <link rel="stylesheet" href="/style.css" />
+  <script src="https://unpkg.com/xlsx/dist/xlsx.full.min.js"></script>
+  <style>
+    .tab-bar { display:flex; gap:.35rem; border-bottom:2px solid var(--border); margin-bottom:1.25rem; }
+    .tab-btn {
+      padding:.5rem 1.1rem; border:none; background:none; cursor:pointer;
+      font-family:'PT Sans',sans-serif; font-size:.88rem; font-weight:700;
+      color:var(--text-muted); border-bottom:2px solid transparent; margin-bottom:-2px;
+      transition:color .15s, border-color .15s;
+    }
+    .tab-btn.active { color:var(--navy); border-bottom-color:var(--navy); }
+    .tab-panel { display:none; } .tab-panel.active { display:block; }
+
+    .squad-block { margin-bottom:1.5rem; }
+    .squad-header {
+      display:flex; align-items:center; gap:.75rem;
+      background:var(--navy); color:#fff;
+      padding:.55rem 1rem; border-radius:var(--radius) var(--radius) 0 0;
+    }
+    .squad-num { font-family:'PT Serif',serif; font-weight:700; font-size:1.1rem; }
+    .squad-count { font-size:.78rem; opacity:.75; }
+    .squad-rows { border:1.5px solid var(--border); border-top:none; border-radius:0 0 var(--radius) var(--radius); overflow:hidden; }
+    .squad-row {
+      display:flex; align-items:center; gap:.5rem; flex-wrap:wrap;
+      padding:.6rem 1rem; border-bottom:1px solid var(--border); font-size:.87rem;
+    }
+    .squad-row:last-child { border-bottom:none; }
+    .squad-row:hover { background:var(--bg-light); }
+    .squad-name { font-weight:700; color:var(--text); flex:1; min-width:120px; }
+    .squad-ws { color:var(--navy); font-size:.82rem; }
+    .squad-event { color:var(--text-muted); font-size:.78rem; }
+
+    .export-header {
+      display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap;
+      gap:.75rem; margin-bottom:1.25rem;
+    }
+    .export-hint { font-size:.82rem; color:var(--text-muted); }
+
+    .excel-zone {
+      border:2.5px dashed var(--navy-light); border-radius:var(--radius-lg);
+      padding:1.5rem; text-align:center; cursor:pointer;
+      background:var(--navy-pale); margin-bottom:.85rem;
+      transition:border-color .2s, background .2s;
+    }
+    .excel-zone:hover, .excel-zone.drag-over {
+      border-color:var(--navy); background:#E0E0FF;
+    }
+    .excel-zone-icon { font-size:2rem; margin-bottom:.4rem; }
+    .excel-zone-title { font-weight:700; color:var(--navy); margin-bottom:.25rem; }
+    .excel-zone-sub { font-size:.8rem; color:var(--text-muted); }
+    .excel-zone input[type=file] { display:none; }
+
+    .no-data { text-align:center; color:var(--text-muted); padding:2rem; font-size:.88rem; }
+  </style>
+</head>
+<body>
+
+<header>
+  <a class="logo" href="/">
+    <img src="/logo.png" alt="Родник" style="height:44px;width:44px;object-fit:contain;filter:brightness(0) invert(1)" onerror="this.style.display='none'" />
+    <div class="logo-text">ВОПО «Родник»<small>Панель администратора</small></div>
+  </a>
+  <nav>
+    <a href="/">На сайт</a>
+    <a href="/rodnik.html">Для Родника</a>
+  </nav>
+</header>
+
+<div class="container">
+
+  <!-- ── Вход ── -->
+  <div id="login-section" style="display:none;max-width:400px;margin:2rem auto">
+    <div class="page-title">Вход</div>
+    <p class="page-sub">Введите пароль администратора</p>
+    <div class="card">
+      <div id="login-error" class="alert alert-error"></div>
+      <div class="form-group">
+        <label>Пароль</label>
+        <input id="inp-pass" type="password" placeholder="Пароль" />
+      </div>
+      <button type="button" id="btn-login" class="btn btn-primary btn-block">
+        <span class="btn-text">Войти</span>
+        <span class="btn-spinner"></span>
+      </button>
+    </div>
+  </div>
+
+  <!-- ── Панель ── -->
+  <div id="panel" style="display:none">
+
+    <!-- Заголовок панели -->
+    <div style="display:flex;align-items:flex-start;justify-content:space-between;flex-wrap:wrap;gap:1rem;margin-bottom:1.5rem">
+      <div>
+        <div class="page-title">Управление событиями</div>
+        <p class="page-sub" style="margin-bottom:0">Создавайте события, смотрите статистику и экспортируйте списки.</p>
+      </div>
+      <div style="display:flex;gap:.5rem;flex-wrap:wrap">
+        <button type="button" id="btn-new" class="btn btn-primary">+ Создать событие</button>
+        <button type="button" id="btn-show-export" class="btn btn-outline">📊 Отчёты</button>
+        <button type="button" id="btn-logout" class="btn btn-outline btn-sm">Выйти</button>
+      </div>
+    </div>
+
+    <div id="panel-alert" class="alert"></div>
+
+    <!-- ── Список событий ── -->
+    <div id="ev-loading" class="loading"><div class="spinner"></div></div>
+    <div id="ev-list"></div>
+
+    <!-- ── Результаты конкретного события ── -->
+    <div id="results-wrap" style="display:none">
+      <hr />
+      <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:1rem">
+        <div id="res-title" class="section-title" style="margin:0">Результаты</div>
+        <button type="button" id="btn-close-res" class="btn btn-outline btn-sm">Закрыть</button>
+      </div>
+      <div id="res-body"></div>
+    </div>
+
+    <!-- ── Сводные отчёты ── -->
+    <div id="export-wrap" style="display:none">
+      <hr />
+      <div class="export-header">
+        <div class="section-title" style="margin:0">Сводные отчёты по мастер-классам</div>
+        <button type="button" id="btn-close-export" class="btn btn-outline btn-sm">Закрыть</button>
+      </div>
+      <p class="export-hint" style="margin-bottom:1rem">Данные по всем событиям с записью на МК. Нажмите кнопку, чтобы скачать CSV.</p>
+
+      <div class="tab-bar">
+        <button class="tab-btn active" data-tab="by-squad">По отрядам</button>
+        <button class="tab-btn" data-tab="by-ws">По мастер-классам</button>
+      </div>
+
+      <!-- По отрядам -->
+      <div class="tab-panel active" id="tab-by-squad">
+        <div style="display:flex;justify-content:flex-end;margin-bottom:.85rem">
+          <button type="button" id="btn-dl-squad" class="btn btn-outline btn-sm">⬇ Скачать CSV</button>
+        </div>
+        <div id="squad-body"></div>
+      </div>
+
+      <!-- По мастер-классам -->
+      <div class="tab-panel" id="tab-by-ws">
+        <div style="display:flex;justify-content:flex-end;margin-bottom:.85rem">
+          <button type="button" id="btn-dl-ws" class="btn btn-outline btn-sm">⬇ Скачать CSV</button>
+        </div>
+        <div id="ws-body"></div>
+      </div>
+    </div>
+
+  </div><!-- /panel -->
+</div><!-- /container -->
+
+<footer>
+  <hr class="footer-divider" />
+  <div class="footer-inner">
+    <div>
+      <div class="footer-logo">ВОПО «Родник»</div>
+      <div class="footer-sub">Детский оздоровительный лагерь</div>
+    </div>
+    <nav class="footer-links">
+      <a href="/">Главная</a>
+      <a href="/rodnik.html">Для Родника</a>
+      <a href="/admin.html">Администратор</a>
+    </nav>
+    <div class="footer-copy">© 2026 ВОПО «Родник»</div>
+  </div>
+</footer>
+
+<!-- ── Модалка: создание события ── -->
+<div class="modal-overlay" id="create-modal">
+  <div class="modal">
+    <div class="modal-title">Новое событие</div>
+    <div id="create-err" class="alert alert-error"></div>
+    <div class="form-group">
+      <label>Название</label>
+      <input id="c-name" type="text" placeholder="Название события" />
+    </div>
+    <div class="form-group">
+      <label>Описание</label>
+      <textarea id="c-desc" placeholder="Краткое описание"></textarea>
+    </div>
+    <div class="form-group">
+      <label>Тип события</label>
+      <select id="c-type">
+        <option value="vote">Голосование (выбор из вариантов)</option>
+        <option value="open_vote">Свободный ответ</option>
+        <option value="workshop">Мастер-классы (запись)</option>
+      </select>
+    </div>
+
+    <!-- Варианты голосования -->
+    <div id="sec-vote">
+      <div class="section-title">Варианты ответа</div>
+      <div id="opts-container"></div>
+      <button type="button" id="btn-add-opt" class="btn btn-outline btn-sm">+ Добавить вариант</button>
+    </div>
+
+    <!-- МК -->
+    <div id="sec-ws" style="display:none">
+      <div class="section-title" style="margin-bottom:.75rem">Мастер-классы</div>
+
+      <!-- Excel зона — видимая, большая -->
+      <div class="excel-zone" id="excel-drop">
+        <input type="file" id="excel-file" accept=".xlsx,.xls,.csv" />
+        <div class="excel-zone-icon">📂</div>
+        <div class="excel-zone-title">Импорт из Excel / CSV</div>
+        <div class="excel-zone-sub">Нажмите или перетащите файл</div>
+        <div class="excel-zone-sub" style="margin-top:.3rem">Формат колонок: <strong>Ведущий | Название | Описание | Кол-во мест</strong></div>
+      </div>
+      <div id="excel-result" class="alert" style="margin-bottom:.75rem"></div>
+
+      <div id="ws-container"></div>
+      <button type="button" id="btn-add-ws" class="btn btn-outline btn-sm" style="margin-top:.4rem">+ Добавить вручную</button>
+    </div>
+
+    <div class="modal-footer">
+      <button type="button" id="btn-cancel-create" class="btn btn-outline">Отмена</button>
+      <button type="button" id="btn-submit-create" class="btn btn-primary">
+        <span class="btn-text">Создать</span>
+        <span class="btn-spinner"></span>
+      </button>
+    </div>
+  </div>
+</div>
+
+<!-- ── Модалка: ручное добавление МК ── -->
+<div class="modal-overlay" id="ws-modal">
+  <div class="modal">
+    <div class="modal-title">Добавить мастер-класс</div>
+    <div id="ws-err" class="alert alert-error"></div>
+    <div class="form-group"><label>Название МК</label>
+      <input id="wa-name" type="text" placeholder="Название" /></div>
+    <div class="form-group"><label>Описание (необязательно)</label>
+      <input id="wa-desc" type="text" placeholder="Описание" /></div>
+    <div class="form-group"><label>Ведущий</label>
+      <input id="wa-instructor" type="text" placeholder="Имя ведущего" /></div>
+    <div class="form-group"><label>Максимум участников</label>
+      <input id="wa-max" type="number" placeholder="15" min="1" /></div>
+    <div class="modal-footer">
+      <button type="button" id="btn-cancel-ws" class="btn btn-outline">Отмена</button>
+      <button type="button" id="btn-confirm-ws" class="btn btn-primary">Добавить</button>
+    </div>
+  </div>
+</div>
+
+<script>
+var wsItems = [];
+var allRegs = [];   /* кэш всех регистраций для экспорта */
+
+function getPass() { return sessionStorage.getItem('vr_admin') || ''; }
+function esc(s) { return String(s || '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
+function showMsg(el, text, type) { el.className = 'alert alert-' + (type || 'error') + ' show'; el.textContent = text; }
+function hideMsg(el) { el.className = 'alert'; el.textContent = ''; }
+
+/* ripple */
+document.addEventListener('click', function(e) {
+  var btn = e.target.closest('.btn');
+  if (!btn) return;
+  var rect = btn.getBoundingClientRect();
+  var size = Math.max(rect.width, rect.height);
+  var r = document.createElement('span');
+  r.className = 'ripple';
+  r.style.cssText = 'width:' + size + 'px;height:' + size + 'px;left:' + ((e.clientX - rect.left) - size/2) + 'px;top:' + ((e.clientY - rect.top) - size/2) + 'px';
+  btn.appendChild(r);
+  setTimeout(function() { r.remove(); }, 600);
+});
+
+/* ── AUTH ── */
+document.getElementById('inp-pass').addEventListener('keydown', function(e) { if (e.key === 'Enter') doLogin(); });
+document.getElementById('btn-login').addEventListener('click', doLogin);
+
+async function doLogin() {
+  var pass = document.getElementById('inp-pass').value;
+  var err  = document.getElementById('login-error');
+  var btn  = document.getElementById('btn-login');
+  btn.classList.add('btn-loading'); btn.disabled = true;
+  try {
+    var res = await fetch('/api/admin/login?password=' + encodeURIComponent(pass));
+    if (res.ok) { sessionStorage.setItem('vr_admin', pass); showPanel(); }
+    else { var d = await res.json(); showMsg(err, d.detail || 'Неверный пароль'); btn.classList.remove('btn-loading'); btn.disabled = false; }
+  } catch(e) { showMsg(err, 'Ошибка соединения'); btn.classList.remove('btn-loading'); btn.disabled = false; }
+}
+document.getElementById('btn-logout').addEventListener('click', function() { sessionStorage.removeItem('vr_admin'); init(); });
+
+/* ── EVENTS LIST ── */
+document.getElementById('btn-close-res').addEventListener('click', function() {
+  document.getElementById('results-wrap').style.display = 'none';
+});
+
+async function loadEvents() {
+  var loading = document.getElementById('ev-loading');
+  var list    = document.getElementById('ev-list');
+  loading.style.display = 'flex'; list.innerHTML = '';
+  try {
+    var res  = await fetch('/api/admin/events?password=' + encodeURIComponent(getPass()));
+    var data = await res.json();
+    loading.style.display = 'none';
+    if (!data.events || data.events.length === 0) {
+      list.innerHTML = '<div class="empty"><div class="empty-icon">&#128203;</div>Событий нет. Создайте первое!</div>';
+      return;
+    }
+    var TYPE_NAMES = { vote:'Голосование', open_vote:'Свободный ответ', workshop:'Мастер-класс' };
+    var TYPE_CLS   = { vote:'badge-vote',  open_vote:'badge-open',       workshop:'badge-workshop' };
+    list.innerHTML = data.events.map(function(ev) {
+      return '<div class="admin-event-row">' +
+        '<div class="info">' +
+          '<div style="margin-bottom:.3rem"><span class="badge ' + (TYPE_CLS[ev.event_type]||'') + '">' + (TYPE_NAMES[ev.event_type]||ev.event_type) + '</span></div>' +
+          '<h4>' + esc(ev.event_name) + '</h4>' +
+          '<p>' + esc(ev.event_description) + '</p>' +
+        '</div>' +
+        '<div class="actions">' +
+          '<button type="button" class="btn btn-outline btn-sm" data-action="results" data-id="' + ev.event_id + '" data-name="' + esc(ev.event_name) + '">Результаты</button>' +
+          '<button type="button" class="btn btn-danger btn-sm"  data-action="delete"  data-id="' + ev.event_id + '" data-name="' + esc(ev.event_name) + '">Удалить</button>' +
+        '</div>' +
+      '</div>';
+    }).join('');
+    list.querySelectorAll('[data-action="results"]').forEach(function(btn) {
+      btn.addEventListener('click', function() { viewResults(+btn.dataset.id, btn.dataset.name); });
+    });
+    list.querySelectorAll('[data-action="delete"]').forEach(function(btn) {
+      btn.addEventListener('click', function() { deleteEvent(+btn.dataset.id, btn.dataset.name); });
+    });
+  } catch(e) {
+    loading.style.display = 'none';
+    list.innerHTML = '<div class="alert alert-error show">Ошибка загрузки: ' + e.message + '</div>';
+  }
+}
+
+async function deleteEvent(id, name) {
+  if (!confirm('Удалить "' + name + '"? Все голоса и записи будут удалены.')) return;
+  try {
+    var res = await fetch('/api/admin/events/' + id + '?password=' + encodeURIComponent(getPass()), { method:'DELETE' });
+    if (res.ok) { document.getElementById('results-wrap').style.display = 'none'; loadEvents(); }
+    else { var d = await res.json(); showMsg(document.getElementById('panel-alert'), d.detail || 'Ошибка удаления'); }
+  } catch(e) { showMsg(document.getElementById('panel-alert'), 'Ошибка: ' + e.message); }
+}
+
+/* ── RESULTS ── */
+async function viewResults(id, name) {
+  var wrap = document.getElementById('results-wrap');
+  var body = document.getElementById('res-body');
+  document.getElementById('res-title').textContent = 'Результаты: ' + name;
+  document.getElementById('export-wrap').style.display = 'none';
+  wrap.style.display = 'block';
+  body.innerHTML = '<div class="loading"><div class="spinner"></div></div>';
+  wrap.scrollIntoView({ behavior:'smooth' });
+  try {
+    var res  = await fetch('/api/admin/events/' + id + '/results?password=' + encodeURIComponent(getPass()));
+    var data = await res.json();
+    if      (data.type === 'vote')      body.innerHTML = buildVoteResults(data);
+    else if (data.type === 'open_vote') body.innerHTML = buildOpenResults(data);
+    else if (data.type === 'workshop')  body.innerHTML = buildWsResults(data);
+    setTimeout(function() {
+      body.querySelectorAll('.progress-fill[data-width], .ws-stat-fill[data-width]').forEach(function(el) {
+        el.style.width = el.dataset.width + '%';
+      });
+    }, 50);
+  } catch(e) { body.innerHTML = '<div class="alert alert-error show">Ошибка: ' + e.message + '</div>'; }
+}
+
+function buildVoteResults(data) {
+  var total = data.total || 0;
+  var bars = (data.summary || []).map(function(r) {
+    var pct = total > 0 ? Math.round(r.vote_count / total * 100) : 0;
+    return '<div class="result-row">' +
+      '<div class="result-label"><span class="name">' + esc(r.option_text) + '</span>' +
+      '<span class="pct">' + r.vote_count + ' голосов (' + pct + '%)</span></div>' +
+      '<div class="progress-track"><div class="progress-fill" data-width="' + pct + '" style="width:0"></div></div>' +
+    '</div>';
+  }).join('');
+  var rows = (data.detail || []).map(function(r) {
+    return '<tr><td>' + esc(r.user_name) + '</td><td>' + esc(r.group_number||'-') + '</td>' +
+      '<td>' + esc(r.option_text||'-') + '</td><td>' + esc((r.response_time||'').slice(0,16)) + '</td></tr>';
+  }).join('');
+  return '<div class="card" style="margin-bottom:.75rem"><div class="section-title">Итог — проголосовали: ' + total + '</div>' + bars + '</div>' +
+    '<div class="card"><div class="section-title">Кто голосовал</div><div class="table-wrap"><table>' +
+    '<thead><tr><th>Имя</th><th>Отряд</th><th>Вариант</th><th>Время</th></tr></thead>' +
+    '<tbody>' + (rows || '<tr><td colspan="4" style="text-align:center;padding:1rem;color:var(--text-muted)">Нет ответов</td></tr>') +
+    '</tbody></table></div></div>';
+}
+
+function buildOpenResults(data) {
+  var resp = data.responses || [];
+  var rows = resp.map(function(r) {
+    return '<tr><td>' + esc(r.user_name) + '</td><td>' + esc(r.group_number||'-') + '</td>' +
+      '<td>' + esc(r.custom_text) + '</td><td>' + esc((r.response_time||'').slice(0,16)) + '</td></tr>';
+  }).join('');
+  return '<div class="card"><div class="section-title">Ответы (' + resp.length + ')</div>' +
+    '<div class="table-wrap"><table><thead><tr><th>Имя</th><th>Отряд</th><th>Ответ</th><th>Время</th></tr></thead>' +
+    '<tbody>' + (rows || '<tr><td colspan="4" style="text-align:center;padding:1rem;color:var(--text-muted)">Нет ответов</td></tr>') +
+    '</tbody></table></div></div>';
+}
+
+function buildWsResults(data) {
+  var workshops = data.workshops || [];
+  if (!workshops.length) return '<div class="empty">Нет данных</div>';
+
+  var totalCap      = workshops.reduce(function(s,w){ return s + w.max_participants; }, 0);
+  var totalEnrolled = workshops.reduce(function(s,w){ return s + w.current_participants; }, 0);
+  var totalFree     = totalCap - totalEnrolled;
+  var fillPct       = totalCap > 0 ? Math.round(totalEnrolled / totalCap * 100) : 0;
+
+  var sorted = workshops.slice().sort(function(a,b) {
+    return (b.current_participants/b.max_participants) - (a.current_participants/a.max_participants);
+  });
+  var withFree = workshops.filter(function(w){ return w.current_participants < w.max_participants; })
+    .sort(function(a,b){ return (b.max_participants-b.current_participants)-(a.max_participants-a.current_participants); });
+
+  var statCards = '<div class="stat-grid">' +
+    '<div class="stat-card"><div class="stat-val">' + totalEnrolled + '</div><div class="stat-lbl">Записались</div></div>' +
+    '<div class="stat-card ' + (totalFree===0?'stat-full':totalFree<=5?'stat-warn':'stat-good') + '">' +
+      '<div class="stat-val">' + totalFree + '</div><div class="stat-lbl">Свободных мест</div></div>' +
+    '<div class="stat-card"><div class="stat-val">' + totalCap + '</div><div class="stat-lbl">Всего мест</div></div>' +
+    '<div class="stat-card ' + (fillPct>=90?'stat-full':fillPct>=60?'stat-warn':'stat-good') + '">' +
+      '<div class="stat-val">' + fillPct + '%</div><div class="stat-lbl">Заполнено</div></div>' +
+  '</div>';
+
+  var freeBlock = '';
+  if (withFree.length) {
+    freeBlock = withFree.map(function(w) {
+      var free = w.max_participants - w.current_participants;
+      return '<div style="display:flex;justify-content:space-between;align-items:center;padding:.5rem 0;border-bottom:1px solid var(--border)">' +
+        '<span style="font-size:.88rem">' + esc(w.workshop_name) + '</span>' +
+        '<span class="ws-slots-badge ' + (free<=3?'low':'free') + '">' + free + ' ' + (free===1?'место':free<5?'места':'мест') + '</span></div>';
+    }).join('');
+    freeBlock = '<div class="card" style="margin-bottom:.75rem"><div class="section-title" style="margin-bottom:.75rem">📍 Есть свободные места</div>' + freeBlock + '</div>';
+  } else {
+    freeBlock = '<div class="alert alert-info show" style="margin-bottom:.75rem">Все мастер-классы полностью заняты.</div>';
+  }
+
+  var barRows = sorted.map(function(ws) {
+    var pct = ws.max_participants > 0 ? Math.round(ws.current_participants/ws.max_participants*100) : 0;
+    var free = ws.max_participants - ws.current_participants;
+    var fillCls = pct>=90?'fill-full':pct>=60?'fill-med':'fill-ok';
+    var badgeCls = free===0?'full':free<=3?'low':'free';
+    var badgeTxt = free===0?'Мест нет':free+' '+(free===1?'место':free<5?'места':'мест')+' свободно';
+    return '<div class="ws-stat-row">' +
+      '<div class="ws-stat-header"><span class="ws-stat-name">' + esc(ws.workshop_name) + '</span>' +
+      '<span class="ws-stat-num">' + ws.current_participants + ' / ' + ws.max_participants + '</span></div>' +
+      '<div class="ws-stat-bar"><div class="ws-stat-fill ' + fillCls + '" data-width="' + pct + '" style="width:0"></div></div>' +
+      '<div style="display:flex;justify-content:space-between;align-items:center;margin-top:.2rem">' +
+        '<span style="font-size:.78rem;color:var(--text-muted)">Ведущий: ' + esc(ws.instructor) + '</span>' +
+        '<span class="ws-slots-badge ' + badgeCls + '">' + badgeTxt + '</span>' +
+      '</div></div>';
+  }).join('');
+
+  var tables = workshops.map(function(ws) {
+    var rows = (ws.participants||[]).map(function(p) {
+      return '<tr><td>' + esc(p.user_name) + '</td><td>' + esc(p.group_number||'-') + '</td><td>' + esc((p.registration_time||'').slice(0,16)) + '</td></tr>';
+    }).join('');
+    return '<div class="card" style="margin-bottom:.75rem">' +
+      '<div class="section-title">' + esc(ws.workshop_name) + '</div>' +
+      '<p style="font-size:.85rem;color:var(--text-muted);margin-bottom:.85rem">Ведущий: ' + esc(ws.instructor) +
+      ' &nbsp;·&nbsp; Записались: ' + ws.current_participants + ' из ' + ws.max_participants + '</p>' +
+      '<div class="table-wrap"><table><thead><tr><th>Имя</th><th>Отряд</th><th>Время записи</th></tr></thead>' +
+      '<tbody>' + (rows||'<tr><td colspan="3" style="text-align:center;padding:1rem;color:var(--text-muted)">Нет записей</td></tr>') + '</tbody></table></div></div>';
+  }).join('');
+
+  return '<div class="card" style="margin-bottom:.75rem">' +
+    '<div class="section-title" style="margin-bottom:.85rem">Общая статистика</div>' + statCards +
+    '<hr style="margin:1rem 0"/>' +
+    '<div class="section-title" style="margin-bottom:.75rem">Популярность (по убыванию)</div>' + barRows +
+  '</div>' + freeBlock + tables;
+}
+
+/* ── EXPORT / ОТЧЁТЫ ── */
+document.getElementById('btn-show-export').addEventListener('click', async function() {
+  var exportWrap = document.getElementById('export-wrap');
+  document.getElementById('results-wrap').style.display = 'none';
+  exportWrap.style.display = 'block';
+  exportWrap.scrollIntoView({ behavior:'smooth' });
+  await loadAllRegs();
+});
+document.getElementById('btn-close-export').addEventListener('click', function() {
+  document.getElementById('export-wrap').style.display = 'none';
+});
+
+/* tabs */
+document.querySelectorAll('.tab-btn').forEach(function(btn) {
+  btn.addEventListener('click', function() {
+    document.querySelectorAll('.tab-btn').forEach(function(b){ b.classList.remove('active'); });
+    document.querySelectorAll('.tab-panel').forEach(function(p){ p.classList.remove('active'); });
+    btn.classList.add('active');
+    document.getElementById('tab-' + btn.dataset.tab).classList.add('active');
+  });
+});
+
+async function loadAllRegs() {
+  document.getElementById('squad-body').innerHTML = '<div class="loading"><div class="spinner"></div></div>';
+  document.getElementById('ws-body').innerHTML = '<div class="loading"><div class="spinner"></div></div>';
+  try {
+    var res  = await fetch('/api/admin/all-registrations?password=' + encodeURIComponent(getPass()));
+    var data = await res.json();
+    allRegs  = data.registrations || [];
+    renderBySquad();
+    renderByWs();
+  } catch(e) {
+    document.getElementById('squad-body').innerHTML = '<div class="alert alert-error show">Ошибка: ' + e.message + '</div>';
+    document.getElementById('ws-body').innerHTML = '';
+  }
+}
+
+function renderBySquad() {
+  var el = document.getElementById('squad-body');
+  if (!allRegs.length) { el.innerHTML = '<div class="no-data">Записей на МК пока нет.</div>'; return; }
+
+  /* group by group_number */
+  var squads = {};
+  allRegs.forEach(function(r) {
+    var g = r.group_number || '?';
+    if (!squads[g]) squads[g] = [];
+    squads[g].push(r);
+  });
+
+  var squadNums = Object.keys(squads).sort(function(a,b){ return (+a||0)-(+b||0); });
+  el.innerHTML = squadNums.map(function(g) {
+    var members = squads[g];
+    var rows = members.map(function(r) {
+      return '<div class="squad-row">' +
+        '<span class="squad-name">' + esc(r.user_name) + '</span>' +
+        '<span class="squad-ws">→ ' + esc(r.workshop_name) + '</span>' +
+        '<span class="squad-event">' + esc(r.event_name) + '</span>' +
+      '</div>';
+    }).join('');
+    return '<div class="squad-block">' +
+      '<div class="squad-header">' +
+        '<span class="squad-num">' + g + ' отряд</span>' +
+        '<span class="squad-count">' + members.length + ' ' + pluralize(members.length,'запись','записи','записей') + '</span>' +
+      '</div>' +
+      '<div class="squad-rows">' + rows + '</div>' +
+    '</div>';
+  }).join('');
+}
+
+function renderByWs() {
+  var el = document.getElementById('ws-body');
+  if (!allRegs.length) { el.innerHTML = '<div class="no-data">Записей на МК пока нет.</div>'; return; }
+
+  /* group by workshop_name + event_name */
+  var groups = {};
+  allRegs.forEach(function(r) {
+    var key = r.event_name + '|||' + r.workshop_name;
+    if (!groups[key]) groups[key] = { event: r.event_name, ws: r.workshop_name, instructor: r.instructor, max: r.max_participants, members: [] };
+    groups[key].members.push(r);
+  });
+
+  var keys = Object.keys(groups).sort();
+  el.innerHTML = keys.map(function(key) {
+    var g = groups[key];
+    var pct = g.max > 0 ? Math.round(g.members.length / g.max * 100) : 0;
+    var rows = g.members.map(function(r) {
+      return '<div class="squad-row">' +
+        '<span class="squad-name">' + esc(r.user_name) + '</span>' +
+        '<span class="squad-ws">' + r.group_number + ' отряд</span>' +
+        '<span class="squad-event">' + esc((r.registration_time||'').slice(0,16)) + '</span>' +
+      '</div>';
+    }).join('');
+    return '<div class="squad-block">' +
+      '<div class="squad-header" style="flex-direction:column;align-items:flex-start;gap:.2rem">' +
+        '<span class="squad-num">' + esc(g.ws) + '</span>' +
+        '<span class="squad-count">Ведущий: ' + esc(g.instructor) + ' · Записались: ' + g.members.length + ' из ' + g.max + ' (' + pct + '%)</span>' +
+        '<span class="squad-count" style="opacity:.6">Событие: ' + esc(g.event) + '</span>' +
+      '</div>' +
+      '<div class="squad-rows">' + rows + '</div>' +
+    '</div>';
+  }).join('');
+}
+
+/* CSV download */
+document.getElementById('btn-dl-squad').addEventListener('click', function() {
+  var rows = [['Отряд','Имя','Мастер-класс','Ведущий','Событие','Время записи']];
+  allRegs.forEach(function(r) {
+    rows.push([r.group_number||'', r.user_name||'', r.workshop_name||'', r.instructor||'', r.event_name||'', (r.registration_time||'').slice(0,16)]);
+  });
+  downloadCsv(rows, 'otryady.csv');
+});
+
+document.getElementById('btn-dl-ws').addEventListener('click', function() {
+  var sorted = allRegs.slice().sort(function(a,b){ return (a.workshop_name+a.event_name).localeCompare(b.workshop_name+b.event_name); });
+  var rows = [['Мастер-класс','Событие','Ведущий','Имя','Отряд','Время записи']];
+  sorted.forEach(function(r) {
+    rows.push([r.workshop_name||'', r.event_name||'', r.instructor||'', r.user_name||'', r.group_number||'', (r.registration_time||'').slice(0,16)]);
+  });
+  downloadCsv(rows, 'master-klassy.csv');
+});
+
+function downloadCsv(rows, filename) {
+  var bom = '﻿'; /* UTF-8 BOM для Excel */
+  var csv = bom + rows.map(function(r) {
+    return r.map(function(cell) {
+      var s = String(cell);
+      return s.includes(',') || s.includes('"') || s.includes('\n') ? '"' + s.replace(/"/g,'""') + '"' : s;
+    }).join(',');
+  }).join('\n');
+  var blob = new Blob([csv], { type:'text/csv;charset=utf-8;' });
+  var url  = URL.createObjectURL(blob);
+  var a    = document.createElement('a');
+  a.href = url; a.download = filename; a.click();
+  URL.revokeObjectURL(url);
+}
+
+function pluralize(n, f1, f2, f5) {
+  var n10 = n % 10, n100 = n % 100;
+  if (n10 === 1 && n100 !== 11) return f1;
+  if (n10 >= 2 && n10 <= 4 && (n100 < 10 || n100 >= 20)) return f2;
+  return f5;
+}
+
+/* ── CREATE EVENT ── */
+document.getElementById('btn-new').addEventListener('click', openCreate);
+document.getElementById('btn-cancel-create').addEventListener('click', function() { document.getElementById('create-modal').classList.remove('open'); });
+document.getElementById('btn-submit-create').addEventListener('click', submitCreate);
+document.getElementById('c-type').addEventListener('change', onTypeChange);
+document.getElementById('btn-add-opt').addEventListener('click', addOpt);
+document.getElementById('btn-add-ws').addEventListener('click', openWsModal);
+
+function openCreate() {
+  document.getElementById('c-name').value = '';
+  document.getElementById('c-desc').value = '';
+  document.getElementById('c-type').value = 'vote';
+  hideMsg(document.getElementById('create-err'));
+  hideMsg(document.getElementById('excel-result'));
+  document.getElementById('opts-container').innerHTML = '';
+  document.getElementById('ws-container').innerHTML = '';
+  document.getElementById('excel-file').value = '';
+  wsItems = [];
+  onTypeChange(); addOpt(); addOpt();
+  document.getElementById('create-modal').classList.add('open');
+}
+
+function onTypeChange() {
+  var t = document.getElementById('c-type').value;
+  document.getElementById('sec-vote').style.display = (t==='vote')     ? 'block' : 'none';
+  document.getElementById('sec-ws').style.display   = (t==='workshop') ? 'block' : 'none';
+}
+
+function addOpt() {
+  var row = document.createElement('div'); row.className = 'opt-row';
+  var inp = document.createElement('input'); inp.type='text'; inp.placeholder='Вариант';
+  var btn = document.createElement('button'); btn.type='button'; btn.className='btn btn-danger btn-sm'; btn.textContent='X';
+  btn.addEventListener('click', function(){ row.remove(); });
+  row.appendChild(inp); row.appendChild(btn);
+  document.getElementById('opts-container').appendChild(row); inp.focus();
+}
+
+function getOpts() {
+  var result = [];
+  document.querySelectorAll('#opts-container .opt-row input').forEach(function(inp){ var v=inp.value.trim(); if(v) result.push(v); });
+  return result;
+}
+
+async function submitCreate() {
+  var name = document.getElementById('c-name').value.trim();
+  var desc = document.getElementById('c-desc').value.trim();
+  var type = document.getElementById('c-type').value;
+  var err  = document.getElementById('create-err');
+  if (!name) { showMsg(err,'Введите название события'); return; }
+  if (!desc) { showMsg(err,'Введите описание события'); return; }
+  var body = { event_name:name, event_description:desc, event_type:type };
+  if (type==='vote') { var opts=getOpts(); if(opts.length<2){showMsg(err,'Добавьте минимум 2 варианта');return;} body.options=opts; }
+  if (type==='workshop') { if(!wsItems.length){showMsg(err,'Добавьте хотя бы один мастер-класс');return;} body.workshops=wsItems; }
+  var submitBtn = document.getElementById('btn-submit-create');
+  submitBtn.classList.add('btn-loading'); submitBtn.disabled=true;
+  try {
+    var res  = await fetch('/api/admin/events?password=' + encodeURIComponent(getPass()), {
+      method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(body)
+    });
+    var data = await res.json();
+    if (res.ok) {
+      document.getElementById('create-modal').classList.remove('open');
+      showMsg(document.getElementById('panel-alert'), 'Событие "' + name + '" успешно создано!', 'success');
+      loadEvents();
+    } else { showMsg(err, data.detail||'Ошибка при создании события'); }
+  } catch(e) { showMsg(err,'Ошибка соединения: '+e.message); }
+  finally { submitBtn.classList.remove('btn-loading'); submitBtn.disabled=false; }
+}
+
+/* ── WS MODAL ── */
+document.getElementById('btn-cancel-ws').addEventListener('click', function(){ document.getElementById('ws-modal').classList.remove('open'); });
+document.getElementById('btn-confirm-ws').addEventListener('click', confirmWs);
+function openWsModal() {
+  ['wa-name','wa-desc','wa-instructor','wa-max'].forEach(function(id){ document.getElementById(id).value=''; });
+  hideMsg(document.getElementById('ws-err'));
+  document.getElementById('ws-modal').classList.add('open');
+}
+function confirmWs() {
+  var name=document.getElementById('wa-name').value.trim();
+  var desc=document.getElementById('wa-desc').value.trim();
+  var inst=document.getElementById('wa-instructor').value.trim();
+  var max =parseInt(document.getElementById('wa-max').value,10);
+  var err =document.getElementById('ws-err');
+  if(!name)       {showMsg(err,'Введите название МК');return;}
+  if(!inst)       {showMsg(err,'Введите ведущего');return;}
+  if(!max||max<1) {showMsg(err,'Укажите максимум участников');return;}
+  wsItems.push({name:name,description:desc,instructor:inst,max_participants:max});
+  renderWsBuildList();
+  document.getElementById('ws-modal').classList.remove('open');
+}
+function renderWsBuildList() {
+  var c=document.getElementById('ws-container');
+  c.innerHTML=wsItems.map(function(w,i){
+    return '<div class="ws-item-build">' +
+      '<div><strong>'+esc(w.name)+'</strong> <span> — '+esc(w.instructor)+', макс. '+w.max_participants+'</span></div>' +
+      '<button type="button" class="btn btn-danger btn-sm" data-idx="'+i+'">X</button></div>';
+  }).join('');
+  c.querySelectorAll('[data-idx]').forEach(function(btn){
+    btn.addEventListener('click',function(){ wsItems.splice(+btn.dataset.idx,1); renderWsBuildList(); });
+  });
+}
+
+/* ── EXCEL IMPORT ── */
+var excelDrop = document.getElementById('excel-drop');
+var excelFile = document.getElementById('excel-file');
+excelDrop.addEventListener('click', function(){ excelFile.click(); });
+excelFile.addEventListener('change', function(){ processExcel(excelFile.files[0]); });
+excelDrop.addEventListener('dragover', function(e){ e.preventDefault(); excelDrop.classList.add('drag-over'); });
+excelDrop.addEventListener('dragleave', function(){ excelDrop.classList.remove('drag-over'); });
+excelDrop.addEventListener('drop', function(e){ e.preventDefault(); excelDrop.classList.remove('drag-over'); processExcel(e.dataTransfer.files[0]); });
+
+function processExcel(file) {
+  if (!file) return;
+  var resultEl = document.getElementById('excel-result');
+  var ext = file.name.split('.').pop().toLowerCase();
+  if (!['xlsx','xls','csv'].includes(ext)) { showMsg(resultEl,'Поддерживаются .xlsx, .xls, .csv'); return; }
+  var reader = new FileReader();
+  reader.onload = function(ev) {
+    try {
+      /* cellFormula:false — берём вычисленное значение ячейки, не формулу */
+      var wb   = XLSX.read(new Uint8Array(ev.target.result), { type:'array', cellFormula:false, cellNF:false });
+      var ws   = wb.Sheets[wb.SheetNames[0]];
+      var rows = XLSX.utils.sheet_to_json(ws, { header:1, defval:'', raw:false });
+
+      /* формат файла: Ведущий | Название | Описание | Кол-во чел */
+      /* пропускаем пустые строки и строку-заголовок */
+      var count = 0, skipped = 0;
+      for (var i = 0; i < rows.length; i++) {
+        var r    = rows[i];
+        var inst = String(r[0]||'').trim();
+        var name = String(r[1]||'').trim();
+        var desc = String(r[2]||'').trim();
+        /* кол-во может быть формулой типа "=15" или просто числом */
+        var rawMax = String(r[3]||'').replace(/^=/, '').trim();
+        var max  = parseInt(rawMax, 10);
+
+        /* пропускаем пустые строки и заголовки */
+        if (!inst && !name) { skipped++; continue; }
+        if (!inst || !name || !(max > 0)) { skipped++; continue; }
+
+        wsItems.push({ name:name, description:desc, instructor:inst, max_participants:max });
+        count++;
+      }
+      renderWsBuildList();
+      if (count > 0) {
+        showMsg(resultEl, 'Импортировано: ' + count + ' МК' + (skipped > 0 ? ' (пропущено строк: ' + skipped + ')' : ''), 'success');
+      } else {
+        showMsg(resultEl, 'Строк не прочитано. Ожидается формат: Ведущий | Название | Описание | Кол-во мест');
+      }
+    } catch(e) { showMsg(resultEl, 'Ошибка файла: ' + e.message); }
+  };
+  reader.readAsArrayBuffer(file);
+}
+
+/* ── INIT ── */
+function showPanel() {
+  document.getElementById('login-section').style.display = 'none';
+  document.getElementById('panel').style.display = 'block';
+  loadEvents();
+}
+function init() {
+  if (getPass()) { showPanel(); }
+  else { document.getElementById('login-section').style.display='block'; document.getElementById('panel').style.display='none'; }
+}
+init();
+</script>
+</body>
+</html>
