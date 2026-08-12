@@ -350,6 +350,62 @@ async def h_my(message: Message, payload=None):
     await message.answer("\n".join(lines)[:4000], keyboard=kb.back_menu())
 
 
+# ── Пагинация списков ─────────────────────────────────────────────────────────
+
+@bot.on.message(CmdRule("pg_events"))
+async def h_pg_events(message: Message, payload):
+    await clear_state(message.peer_id)
+    pick = payload.get("pick", "open_event")
+    page = payload.get("page", 0)
+    if pick in ("adm_res_pick", "adm_del_pick"):
+        if not is_admin(message.from_id):
+            return
+    else:
+        user = await ensure_user(message)
+        if user is None:
+            return
+    events = await db.get_all_events()
+    if not events:
+        await message.answer("Пусто.", keyboard=kb.back_menu())
+        return
+    tp = kb.total_pages(len(events))
+    page = max(0, min(page, tp - 1))
+    await message.answer(f"📋 Список (стр. {page + 1}/{tp}):",
+                         keyboard=kb.events_list(events, cmd=pick, page=page))
+
+
+@bot.on.message(CmdRule("pg_vote"))
+async def h_pg_vote(message: Message, payload):
+    await clear_state(message.peer_id)
+    user = await ensure_user(message)
+    if user is None:
+        return
+    eid, page = payload["eid"], payload.get("page", 0)
+    ev = await db.get_event_by_id(eid)
+    if not ev:
+        await message.answer("Событие не найдено 🤔", keyboard=kb.back_menu())
+        return
+    opts = await db.get_event_options(eid)
+    tp = kb.total_pages(len(opts))
+    page = max(0, min(page, tp - 1))
+    await message.answer(f"Выберите вариант (стр. {page + 1}/{tp}):",
+                         keyboard=kb.vote_options(eid, opts, page=page))
+
+
+@bot.on.message(CmdRule("pg_ws"))
+async def h_pg_ws(message: Message, payload):
+    await clear_state(message.peer_id)
+    user = await ensure_user(message)
+    if user is None:
+        return
+    eid, page = payload["eid"], payload.get("page", 0)
+    wss = await db.get_workshops_with_slots(eid)
+    tp = kb.total_pages(len(wss))
+    page = max(0, min(page, tp - 1))
+    await message.answer(f"Выберите мастер-класс (стр. {page + 1}/{tp}):",
+                         keyboard=kb.workshops(eid, wss, page=page))
+
+
 # ── Админ: главное меню и разделы ─────────────────────────────────────────────
 
 @bot.on.message(CmdRule("admin"))

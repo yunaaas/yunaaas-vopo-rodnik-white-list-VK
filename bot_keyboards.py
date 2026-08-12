@@ -7,6 +7,23 @@ def _trim(s, n: int = 38) -> str:
     return s if len(s) <= n else s[: n - 1] + "…"
 
 
+PAGE_SIZE = 8  # кнопок-элементов на страницу (плюс строка навигации = ≤10 строк)
+
+
+def total_pages(n: int) -> int:
+    return max(1, (n + PAGE_SIZE - 1) // PAGE_SIZE)
+
+
+def _add_nav(kb, page: int, has_next: bool, nav_cmd: str, extra: dict):
+    """Нижняя строка: ◀ Пред. · Меню · След. ▶ (стрелки — по необходимости)."""
+    kb.row()
+    if page > 0:
+        kb.add(Text("◀ Пред.", {"cmd": nav_cmd, "page": page - 1, **extra}))
+    kb.add(Text("◀️ Меню", {"cmd": "menu"}))
+    if has_next:
+        kb.add(Text("След. ▶", {"cmd": nav_cmd, "page": page + 1, **extra}))
+
+
 def main_menu(is_adm: bool = False) -> str:
     kb = Keyboard()
     kb.add(Text("📚 Образовательные блоки", {"cmd": "events"}), color=Color.PRIMARY)
@@ -30,37 +47,41 @@ def cancel() -> str:
     return kb.get_json()
 
 
-def events_list(events, cmd: str = "open_event") -> str:
-    """Список событий кнопками. `cmd` задаёт действие при нажатии."""
+def events_list(events, cmd: str = "open_event", page: int = 0) -> str:
+    """Список событий кнопками с пагинацией. `cmd` задаёт действие при нажатии."""
     kb = Keyboard()
-    for i, ev in enumerate(events[:10]):
+    start = page * PAGE_SIZE
+    window = events[start:start + PAGE_SIZE]
+    for i, ev in enumerate(window):
         if i:
             kb.row()
         kb.add(Text(_trim(ev["event_name"]), {"cmd": cmd, "id": ev["event_id"]}))
-    if events:
-        kb.row()
-    kb.add(Text("◀️ Меню", {"cmd": "menu"}))
+    _add_nav(kb, page, start + PAGE_SIZE < len(events), "pg_events", {"pick": cmd})
     return kb.get_json()
 
 
-def vote_options(event_id: int, options) -> str:
+def vote_options(event_id: int, options, page: int = 0) -> str:
     kb = Keyboard()
-    for i, o in enumerate(options[:9]):
+    start = page * PAGE_SIZE
+    window = options[start:start + PAGE_SIZE]
+    for i, o in enumerate(window):
         if i:
             kb.row()
         kb.add(
             Text(_trim(o["option_text"]), {"cmd": "vote", "eid": event_id, "oid": o["option_id"]}),
             color=Color.PRIMARY,
         )
-    kb.row()
-    kb.add(Text("◀️ Меню", {"cmd": "menu"}))
+    _add_nav(kb, page, start + PAGE_SIZE < len(options), "pg_vote", {"eid": event_id})
     return kb.get_json()
 
 
-def workshops(event_id: int, wss) -> str:
-    """Список МК — тап открывает карточку с подробностями (cmd ws_info)."""
+def workshops(event_id: int, wss, page: int = 0) -> str:
+    """Список МК с пагинацией. Сортировка: сначала где больше свободных мест."""
+    wss = sorted(wss, key=lambda w: (-w["available_slots"], w["workshop_name"]))
     kb = Keyboard()
-    for i, w in enumerate(wss[:9]):
+    start = page * PAGE_SIZE
+    window = wss[start:start + PAGE_SIZE]
+    for i, w in enumerate(window):
         if i:
             kb.row()
         avail = w["available_slots"]
@@ -70,8 +91,7 @@ def workshops(event_id: int, wss) -> str:
                  {"cmd": "ws_info", "eid": event_id, "wid": w["workshop_id"]}),
             color=Color.PRIMARY if avail > 0 else Color.SECONDARY,
         )
-    kb.row()
-    kb.add(Text("◀️ Меню", {"cmd": "menu"}))
+    _add_nav(kb, page, start + PAGE_SIZE < len(wss), "pg_ws", {"eid": event_id})
     return kb.get_json()
 
 
